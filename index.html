@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>GHT: Grand Heist Toot</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+        #ui { position: absolute; top: 20px; right: 20px; color: #f1c40f; font-size: 32px; font-weight: bold; text-shadow: 2px 2px #000; pointer-events: none; }
+        #help { position: absolute; bottom: 20px; left: 20px; color: white; background: rgba(0,0,0,0.7); padding: 10px; border-radius: 5px; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="ui">$0045900<br>★★★★★</div>
+    <div id="help">WASD: Walk | F: Car | Click: Action</div>
+
+    <script type="module">
+        import * as THREE from 'https://cdn.skypack.dev/three@0.136.0';
+        import { PointerLockControls } from 'https://cdn.skypack.dev/three@0.136.0/examples/jsm/controls/PointerLockControls.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x444466);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, 1));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+        sun.position.set(10, 50, 10);
+        scene.add(sun);
+
+        // Map
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshPhongMaterial({ color: 0x222222 }));
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        for (let i = 0; i < 60; i++) {
+            const h = Math.random() * 30 + 10;
+            const b = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10), new THREE.MeshPhongMaterial({ color: 0x333333 }));
+            b.position.set(Math.random() * 300 - 150, h/2, Math.random() * 300 - 150);
+            scene.add(b);
+        }
+
+        // Player with Gun
+        const player = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1, 4, 8), new THREE.MeshPhongMaterial({ color: 0x0000ff }));
+        body.position.y = 0.9;
+        const gun = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.6), new THREE.MeshPhongMaterial({ color: 0x111111 }));
+        gun.position.set(0.4, 1.1, 0.4);
+        player.add(body, gun);
+        scene.add(player);
+
+        // Car
+        const car = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.5, 5), new THREE.MeshPhongMaterial({ color: 0xff0000 }));
+        car.position.set(10, 0.75, 10);
+        scene.add(car);
+
+        // Better NPCs
+        const npcs = [];
+        const colors = [0xff0000, 0x00ff00, 0xffff00, 0xff00ff];
+        for (let i = 0; i < 40; i++) {
+            const n = new THREE.Group();
+            const nB = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1, 4, 8), new THREE.MeshPhongMaterial({ color: colors[i % 4] }));
+            nB.position.y = 0.9;
+            n.add(nB);
+            n.position.set(Math.random() * 100 - 50, 0, Math.random() * 100 - 50);
+            n.userData = { angle: Math.random() * Math.PI * 2, alive: true, tilt: 0 };
+            scene.add(n);
+            npcs.push(n);
+        }
+
+        const controls = new PointerLockControls(camera, document.body);
+        document.addEventListener('mousedown', () => controls.lock()); // Still need one click to enable mouse look
+
+        let keys = {}, inCar = false;
+        document.onkeydown = (e) => {
+            keys[e.code] = true;
+            if (e.code === 'KeyF' && player.position.distanceTo(car.position) < 5) inCar = !inCar;
+        };
+        document.onkeyup = (e) => keys[e.code] = false;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls.isLocked) {
+                if (!inCar) {
+                    if (keys['KeyW']) controls.moveForward(0.2);
+                    if (keys['KeyS']) controls.moveForward(-0.2);
+                    if (keys['KeyA']) controls.moveRight(-0.2);
+                    if (keys['KeyD']) controls.moveRight(0.2);
+                    player.position.copy(camera.position);
+                    player.position.y = 0;
+                    player.rotation.y = camera.rotation.y;
+                    player.visible = true;
+                } else {
+                    if (keys['KeyW']) car.translateZ(0.5);
+                    if (keys['KeyS']) car.translateZ(-0.2);
+                    if (keys['KeyA']) car.rotation.y += 0.05;
+                    if (keys['KeyD']) car.rotation.y -= 0.05;
+                    camera.position.set(car.position.x, 5, car.position.z - 10);
+                    camera.lookAt(car.position);
+                    player.visible = false;
+                }
+            }
+
+            npcs.forEach(n => {
+                if (n.userData.alive) {
+                    n.position.x += Math.cos(n.userData.angle) * 0.05;
+                    n.position.z += Math.sin(n.userData.angle) * 0.05;
+                    if (n.position.distanceTo(inCar ? car.position : player.position) < 2) n.userData.alive = false;
+                } else if (n.userData.tilt < 1.5) {
+                    n.userData.tilt += 0.1;
+                    n.rotation.z = n.userData.tilt; // Ragdoll tilt
+                }
+            });
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
